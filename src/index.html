@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Raj Car Mall – Price List</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,sans-serif;background:#e8e8e8;color:#000}
+.controls{position:sticky;top:0;z-index:100;background:#222;color:#fff;padding:10px 20px;display:flex;align-items:center;gap:12px;border-bottom:3px solid #000;flex-wrap:wrap}
+.controls span{font-size:13px;font-weight:bold;margin-right:auto}
+.btn{background:#fff;color:#000;border:2px solid #000;padding:7px 20px;font-size:12px;font-weight:bold;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{background:#ddd}
+.btn:disabled{opacity:0.5;cursor:not-allowed}
+.btn.pdf{background:#000;color:#fff}
+.btn.pdf:hover{background:#333}
+.btn.refresh{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+.btn.refresh:hover{background:#1447c0}
+
+/* Loading overlay */
+.loading{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:999;align-items:center;justify-content:center;flex-direction:column;gap:14px}
+.loading.show{display:flex}
+.spinner{width:44px;height:44px;border:4px solid rgba(255,255,255,0.2);border-top-color:#fff;border-radius:50%;animation:spin 0.7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-text{color:#fff;font-size:15px;font-weight:600;font-family:Arial,sans-serif}
+.loading-sub{color:rgba(255,255,255,0.7);font-size:12px;font-family:Arial,sans-serif}
+
+/* Error banner */
+.error-banner{display:none;background:#fee2e2;border:2px solid #ef4444;color:#991b1b;padding:12px 20px;font-size:13px;font-weight:600;text-align:center;margin:10px auto;max-width:748px;border-radius:6px}
+.error-banner.show{display:block}
+
+#pricelist{width:748px;margin:18px auto;background:#fff;border:2px solid #000;}
+.hd1{background:#000;color:#fff;text-align:center;padding:12px 0 9px}
+.hd1 h1{font-size:20px;letter-spacing:3px;font-weight:900}
+.hd2{background:#CCCCCC;color:#000;text-align:center;padding:4px 0;font-size:9.5px;font-weight:bold;letter-spacing:0.5px;border-bottom:2px solid #000}
+
+table{width:100%;border-collapse:collapse;table-layout:fixed;}
+col.c0{width:34px}
+col.c1{width:75.5556px}
+col.c2{width:75.5556px}
+col.c3{width:75.5556px}
+col.c4{width:34px}
+col.c5{width:75.5556px}
+col.c6{width:75.5556px}
+col.c7{width:56px}
+col.c8{width:56px}
+col.c9{width:56px}
+col.c10{width:56px}
+
+thead tr{background:#000;color:#fff}
+th{padding:6px 4px;text-align:center;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:.04em;border:1px solid #000;line-height:1.3}
+td{padding:4px 5px;font-size:10px;border:0.5px solid #ccc;vertical-align:middle}
+td.sr{text-align:center;font-weight:bold;font-size:9px;background:#f5f5f5}
+td.c{text-align:center}
+td.r{text-align:right;font-weight:600}
+td.sal{color:#1d4ed8}
+tr:nth-child(even) td{background:#EEEEEE}
+tr:nth-child(odd) td{background:#FFFFFF}
+tr:nth-child(even) td.sr{background:#e0e0e0}
+
+tfoot td{background:#CCCCCC!important;border-top:2px solid #000;text-align:center;font-size:7.5px;padding:4px;color:#000;border:1px solid #000}
+
+@media print{
+  .controls{display:none}
+  #pricelist{margin:0;width:100%;border:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+
+<!-- Loading -->
+<div class="loading" id="loadingDiv">
+  <div class="spinner"></div>
+  <div class="loading-text">Airtable se data fetch ho raha hai...</div>
+  <div class="loading-sub" id="loadingSub">Connecting...</div>
+</div>
+
+<!-- Controls -->
+<div class="controls">
+  <span>💰 RAJ CAR MALL — PRICE LIST</span>
+  <button class="btn refresh" id="refreshBtn" onclick="loadData()">🔄 Refresh Data</button>
+  <button class="btn pdf" id="pdfBtn" onclick="dlPDF()" disabled>⬇ Download PDF</button>
+  <button class="btn" id="xlsBtn" onclick="dlXLS()" disabled>⬇ Download XLS</button>
+  <button class="btn" onclick="window.print()">🖨️ Print</button>
+  <button class="btn" id="waBtn" onclick="updateWADescriptions()" disabled style="background:#25D366;color:#fff;border-color:#25D366">💬 Update WA Description</button>
+  <button class="btn" id="catalogueSyncBtn" onclick="syncCatalogue()" disabled style="background:#1877F2;color:#fff;border-color:#1877F2">📲 WhatsApp Catalogue Sync</button>
+  <button class="btn" id="carPdfBtn" onclick="generateMissingCarPDFs()" disabled style="background:#7C3AED;color:#fff;border-color:#7C3AED">📄 Generate Car PDFs</button>
+  <button class="btn" id="postoriaBtn" onclick="shareToPostoria()" disabled style="background:#EA580C;color:#fff;border-color:#EA580C">📢 Share to Postoria</button>
+</div>
+
+<div class="error-banner" id="errorBanner"></div>
+
+<!-- Price List -->
+<div id="pricelist">
+  <div class="hd1"><h1>RAJ CAR MALL</h1></div>
+  <div class="hd2" id="hd2">STOCK PRICE LIST &nbsp;|&nbsp; Loading... &nbsp;|&nbsp; Newasa, Ahmednagar</div>
+  <table id="tbl">
+    <colgroup>
+      <col class="c0"><col class="c1"><col class="c2"><col class="c3">
+      <col class="c4"><col class="c5"><col class="c6">
+      <col class="c7"><col class="c8"><col class="c9"><col class="c10">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>SR</th><th>REG NO</th><th>MODEL /<br>VARIANT</th><th>COLOR</th>
+        <th>OWN</th><th>YEAR</th><th>FUEL</th>
+        <th>LOAN<br>(K)</th><th>OFFER<br>(K)</th><th>FINAL<br>(K)</th><th>SALESMAN<br>(K)</th>
+      </tr>
+    </thead>
+    <tfoot>
+      <tr><td colspan="11" id="footerTd">Loading data...</td></tr>
+    </tfoot>
+    <tbody id="tbody">
+      <tr><td colspan="11" style="text-align:center;padding:30px;font-size:13px;color:#666">⏳ Data load ho raha hai...</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<script>
+function arr(v){ return Array.isArray(v) ? v[0] : (v || ''); }
+function fmt(v){ return v ? v + 'K' : '—'; }
+
+async function fetchAll() {
+  document.getElementById('loadingSub').textContent = `Fetching cars...`;
+  const resp = await fetch('/api/cars');
+  const data = await resp.json();
+  if (!resp.ok) throw new Error(`Cars fetch error: ${data.error || resp.status}`);
+  return data.records;
+}
+
+// Salesman contacts — pulled live from the Airtable "salesman contact" table
+// (Name / Notes=phone / Order / show hide), so updating that table is enough
+// to change who shows up on every car's WA description.
+async function fetchSalesmen() {
+  const resp = await fetch('/api/salesmen');
+  const data = await resp.json();
+  if (!resp.ok) throw new Error(`Salesman fetch error: ${data.error || resp.status}`);
+  return data.records
+    .filter(r => (r.fields['show hide'] || 'show').toLowerCase() !== 'hide')
+    .sort((a, b) => (a.fields['Order'] ?? 999) - (b.fields['Order'] ?? 999))
+    .map(r => ({ name: r.fields['Name'] || '', phone: r.fields['Notes'] || '' }))
+    .filter(s => s.phone);
+}
+
+async function loadData() {
+  const loading = document.getElementById('loadingDiv');
+  const errorBanner = document.getElementById('errorBanner');
+  const refreshBtn = document.getElementById('refreshBtn');
+
+  loading.classList.add('show');
+  errorBanner.classList.remove('show');
+  refreshBtn.disabled = true;
+  document.getElementById('pdfBtn').disabled = true;
+  document.getElementById('xlsBtn').disabled = true;
+
+  try {
+    const [carsResult, salesmenResult] = await Promise.allSettled([fetchAll(), fetchSalesmen()]);
+    if (carsResult.status === 'rejected') throw carsResult.reason;
+    const records = carsResult.value;
+    window._allRecords = records; // store globally for WA update
+
+    if (salesmenResult.status === 'fulfilled') {
+      SALESMEN = salesmenResult.value;
+    } else {
+      SALESMEN = [];
+      console.warn('Salesman contacts load failed:', salesmenResult.reason);
+    }
+
+    // Filter only IN_STOCK = YES
+    const cars = records.filter(r => {
+      const s = arr(r.fields['IN_STOCK']);
+      return !s || s.toUpperCase() === 'YES';
+    });
+    window._stockCars = cars; // store filtered cars
+
+    // Build rows
+    const tbody = document.getElementById('tbody');
+    tbody.innerHTML = '';
+    cars.forEach((rec, i) => {
+      const f = rec.fields;
+      const variant = arr(f['Variant']) || '';
+      const model   = f['MODEL'] || '';
+      const modelVariant = variant ? `${variant}` : model;
+      const fuel    = arr(f['FUEL']) || '';
+      const color   = arr(f['Color']) || '';
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="sr">${i + 1}</td>
+        <td style="font-size:9px;font-weight:600">${f['REG_NO'] || ''}</td>
+        <td style="font-size:9px">${modelVariant}<br><span style="color:#666;font-size:8px">${model}</span></td>
+        <td style="font-size:9px">${color}</td>
+        <td class="c" style="font-size:9px">${f['Own_Sr_No'] || ''}</td>
+        <td class="c" style="font-size:9px">${model}</td>
+        <td class="c" style="font-size:9px">${fuel}</td>
+        <td class="r">${fmt(f['LOAN_POSS1'])}</td>
+        <td class="r">${fmt(f['Offer_pos1'])}</td>
+        <td class="r">${fmt(f['final_pss1'])}</td>
+        <td class="r sal">${fmt(f['salesman_price'])}</td>`;
+      tbody.appendChild(tr);
+    });
+
+    // Update header date + count
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('en-IN', { day:'2-digit', month:'long', year:'numeric' });
+    document.getElementById('hd2').innerHTML =
+      `STOCK PRICE LIST &nbsp;|&nbsp; ${dateStr} &nbsp;|&nbsp; Newasa, Ahmednagar &nbsp;|&nbsp; Total Cars: ${cars.length}`;
+    document.getElementById('footerTd').innerHTML =
+      `Total Cars: ${cars.length} &nbsp;|&nbsp; Prices in Thousands (K) &nbsp;|&nbsp; Loan &amp; Offer prices are indicative &nbsp;|&nbsp; rajcarmall.com`;
+
+    document.getElementById('pdfBtn').disabled = false;
+    document.getElementById('xlsBtn').disabled = false;
+    document.getElementById('waBtn').disabled = !SALESMEN.length;
+    document.getElementById('carPdfBtn').disabled = false;
+    document.getElementById('catalogueSyncBtn').disabled = false;
+    document.getElementById('postoriaBtn').disabled = false;
+
+  } catch(err) {
+    errorBanner.textContent = '❌ Data load failed: ' + err.message;
+    errorBanner.classList.add('show');
+    document.getElementById('tbody').innerHTML =
+      `<tr><td colspan="11" style="text-align:center;padding:20px;color:#dc2626;font-size:13px">⚠️ ${err.message}</td></tr>`;
+  } finally {
+    loading.classList.remove('show');
+    refreshBtn.disabled = false;
+  }
+}
+
+function dlPDF() {
+  const el = document.getElementById('pricelist');
+  html2pdf().set({
+    margin: 6, filename: 'RajCarMall_PriceList.pdf',
+    image: { type:'jpeg', quality:0.98 },
+    html2canvas: { scale:2, useCORS:true },
+    jsPDF: { unit:'mm', format:'a4', orientation:'portrait' }
+  }).from(el).save();
+}
+
+/* ═══════════════════════════════════════════════════════
+   SHARE TO POSTORIA
+   A single image of the whole price list would fail Meta's
+   9:16.15–1.91:1 aspect-ratio rule once there are more than a
+   couple dozen cars, so the table is split into several
+   correctly-sized page images (each with its own header/footer,
+   so every image reads fine on its own) and posted together as
+   one or more carousel posts — nothing gets left out.
+═══════════════════════════════════════════════════════ */
+const POSTORIA_SHARE_URL = '/api/postoria-share';
+const MIN_ASPECT_RATIO = 9 / 16.15; // Meta's hard floor; stay comfortably above it
+const SAFE_ASPECT_RATIO = 0.62;
+const IMAGES_PER_POST = 5; // matches the limit already proven safe for car carousels
+
+async function renderPricelistPages() {
+  const original = document.getElementById('pricelist');
+  const allRows = Array.from(document.querySelectorAll('#tbody tr'));
+  const width = original.offsetWidth;
+  const overhead =
+    document.querySelector('.hd1').offsetHeight +
+    document.querySelector('.hd2').offsetHeight +
+    document.querySelector('#tbl thead').offsetHeight +
+    document.querySelector('#tbl tfoot').offsetHeight +
+    20;
+  const rowHeight = allRows.length ? allRows[0].offsetHeight : 20;
+  const maxHeight = width / SAFE_ASPECT_RATIO;
+  const rowsPerPage = Math.max(5, Math.floor((maxHeight - overhead) / rowHeight));
+  const totalPages = Math.max(1, Math.ceil(allRows.length / rowsPerPage));
+  // Instagram/Postoria require every image in one carousel post to share
+  // identical dimensions — the last page usually has fewer rows than a full
+  // page, so every page is padded/clipped to this same canonical height
+  // rather than left to size itself naturally.
+  const targetHeight = Math.round(overhead + rowsPerPage * rowHeight);
+
+  const images = [];
+  for (let p = 0; p < totalPages; p++) {
+    const start = p * rowsPerPage;
+    const end = Math.min(start + rowsPerPage, allRows.length);
+
+    const clone = original.cloneNode(true);
+    clone.removeAttribute('id');
+    clone.style.position = 'fixed';
+    clone.style.left = '-9999px';
+    clone.style.top = '0';
+    clone.style.width = width + 'px';
+    clone.style.height = targetHeight + 'px';
+    clone.style.overflow = 'hidden';
+    Array.from(clone.querySelectorAll('tbody tr')).forEach((tr, i) => {
+      if (i < start || i >= end) tr.remove();
+    });
+    if (totalPages > 1) {
+      const tfootTd = clone.querySelector('tfoot td');
+      if (tfootTd) tfootTd.innerHTML += ` &nbsp;|&nbsp; Page ${p + 1}/${totalPages}`;
+    }
+
+    document.body.appendChild(clone);
+    const canvas = await html2canvas(clone, { scale: 2, useCORS: true, height: targetHeight, windowHeight: targetHeight });
+    document.body.removeChild(clone);
+    const ratio = canvas.width / canvas.height;
+    if (ratio < MIN_ASPECT_RATIO) {
+      throw new Error(`Page ${p + 1} still too tall (ratio ${ratio.toFixed(2)}) — reduce rows or widen the table`);
+    }
+    images.push(canvas.toDataURL('image/jpeg', 0.92));
+  }
+  return images;
+}
+
+async function shareToPostoria() {
+  const cars = window._stockCars;
+  if (!cars || cars.length === 0) {
+    alert('Data load karo pehle (Refresh button dabao)');
+    return;
+  }
+
+  const btn = document.getElementById('postoriaBtn');
+  const loading = document.getElementById('loadingDiv');
+  const loadingText = loading.querySelector('.loading-text');
+  const sub = document.getElementById('loadingSub');
+  btn.disabled = true;
+  loading.classList.add('show');
+  loadingText.textContent = 'Postoria ke liye images bana rahe hain...';
+  sub.textContent = 'Table ko pages mein split kar rahe hain...';
+
+  try {
+    const images = await renderPricelistPages();
+
+    const confirmed = confirm(
+      `Current price list (${cars.length} cars, ${images.length} image${images.length > 1 ? 's' : ''}) Facebook, Instagram, Telegram, LinkedIn, Threads aur Pinterest par post hoga.\n\nConfirm karo?`
+    );
+    if (!confirmed) return;
+
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
+    const baseCaption = `Raj Car Mall — Updated Stock Price List (${dateStr})\nTotal Cars: ${cars.length}\n📞 Contact us for the best deals!`;
+
+    const batches = [];
+    for (let i = 0; i < images.length; i += IMAGES_PER_POST) batches.push(images.slice(i, i + IMAGES_PER_POST));
+
+    const allSuccess = new Set();
+    const allFailed = [];
+    for (let b = 0; b < batches.length; b++) {
+      loadingText.textContent = `Postoria par post ho raha hai (${b + 1}/${batches.length})...`;
+      sub.textContent = `${batches[b].length} image${batches[b].length > 1 ? 's' : ''} is post mein`;
+      const caption = batches.length > 1 ? `${baseCaption}\n(Part ${b + 1}/${batches.length})` : baseCaption;
+
+      const res = await fetch(POSTORIA_SHARE_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ images: batches[b], caption }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(`Part ${b + 1}: ${data.error || `Failed (${res.status})`}`);
+      (data.success || []).forEach((s) => allSuccess.add(s));
+      (data.failed || []).forEach((f) => allFailed.push(`Part ${b + 1} — ${f}`));
+    }
+
+    let msg = `✅ Posted ${images.length} image(s) across ${batches.length} post(s) to: ${[...allSuccess].join(', ') || 'none'}`;
+    if (allFailed.length) msg += `\n\n⚠️ Failed: ${allFailed.join('; ')}`;
+    alert(msg);
+  } catch (err) {
+    alert('❌ Postoria share failed: ' + err.message);
+  } finally {
+    loading.classList.remove('show');
+    loadingText.textContent = 'Airtable se data fetch ho raha hai...';
+    btn.disabled = false;
+  }
+}
+
+function dlXLS() {
+  const tbl = document.getElementById('tbl');
+  const blob = new Blob([tbl.outerHTML], { type:'application/vnd.ms-excel' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'RajCarMall_PriceList.xls';
+  a.click();
+}
+
+// Auto-load on page open
+loadData();
+
+/* ═══════════════════════════════════════════════════════
+   UPDATE WHATSAPP DESCRIPTIONS
+   Generates Marathi WA text for each IN_STOCK car
+   and PATCHes whatsapp_description field in Airtable
+═══════════════════════════════════════════════════════ */
+
+// Populated by fetchSalesmen() on each data load — edit the
+// Airtable "salesman contact" table (Name / Notes=phone / Order /
+// show hide) to change who appears, no code change needed.
+let SALESMEN = [];
+
+function buildWAText(f) {
+  const arrF = v => Array.isArray(v) ? v[0] : (v || '');
+
+  const company  = f['Company_Name'] || '';
+  const model    = f['MODEL'] || '';
+  const variant  = arrF(f['Variant']);
+  const fuel     = arrF(f['FUEL']);
+  const color    = arrF(f['Color']);
+  const owner    = parseInt(f['Own_Sr_No']) || 0;
+
+  // Prices — stored in thousands, display ×1000
+  const salPrice = parseFloat(f['salesman_price'] || 0) * 1000;
+  const loan     = parseFloat(f['LOAN_POSS1'] || 0) * 1000;
+  const emi      = Math.round(parseFloat(f['LOAN_EMI_POSS'] || 0));
+
+  // Fuel → Marathi
+  const fuelMap = {'PETROL':'पेट्रोल','DIESEL':'डिझेल','P+CNG':'सी एन जी',
+                   'CNG':'सी एन जी','LPG':'एल पी जी'};
+  const fuelMr  = fuelMap[(fuel||'').toUpperCase()] || fuel;
+
+  // Color → Marathi
+  const colorMap = {
+    'BLUE':'निळा','RED':'लाल','WHITE':'पांढरा','BLACK':'काळा',
+    'SILVER':'सिल्वर','GREY':'राखाडी','GRAY':'राखाडी','GREEN':'हिरवा',
+    'YELLOW':'पिवळा','GOLDEN':'गोल्डन','BROWN':'तपकिरी','ORANGE':'नारंगी',
+    'PURPLE':'जांभळा','MAROON':'मरून','BEIGE':'बेज','WINE':'वाईन',
+    'MAGENTA':'मॅजेंटा','PEARL WHITE':'पर्ल व्हाईट','BRONZE':'ब्रॉन्झ',
+  };
+  const colorMr = colorMap[(color||'').toUpperCase()] || color;
+
+  // Owner → Marathi
+  const ownerMap = {
+    1:'पहिला मालक 🏆', 2:'दुसरा मालक ✅', 3:'तिसरा मालक',
+    4:'चौथा मालक',     5:'पाचवा मालक'
+  };
+  const ownerStr = ownerMap[owner] || `${owner}वा मालक`;
+
+  // Format rupees
+  const rs = n => n ? `₹${n.toLocaleString('en-IN')}/-` : '—';
+
+  // All salesmen currently marked "show" in Airtable — shown on every car
+  const contactLines = SALESMEN.map(s => `📞 ${s.name} - ${s.phone}`).join('\n');
+
+  let txt = '';
+  txt += `🚗 ${model} ${company} ${variant} | ${fuelMr} | ${colorMr}\n`;
+  txt += `👤 ${ownerStr}\n`;
+  txt += `\n💰 किंमत: ${rs(salPrice)}\n`;
+  if (loan > 0) txt += `💳 लोन होईल - ${rs(loan)}\n`;
+  if (emi  > 0) txt += `📅 हप्ता येईल - ${rs(emi)}/महिना\n`;
+  txt += `🔄 एक्सचेंज सुविधा उपलब्ध\n`;
+  txt += `\n📞 संपर्क करा:\n${contactLines}\n`;
+  txt += `\n🌐 संपूर्ण फोटो: www.rajcarmall.com\n`;
+  txt += `💬 व्हॉटसप ग्रुप जॉइन: join.rajcarmall.com`;
+
+  return txt;
+}
+
+async function updateWADescriptions() {
+  const cars = window._stockCars;
+  if (!cars || cars.length === 0) {
+    alert('Data load karo pehle (Refresh button dabao)');
+    return;
+  }
+  if (!SALESMEN.length) {
+    alert('Salesman contacts load nahi hue. Refresh button dabao.');
+    return;
+  }
+
+  const confirmed = confirm(
+    `${cars.length} IN_STOCK cars ka whatsapp_description Airtable mein update hoga.\n\nConfirm karo?`
+  );
+  if (!confirmed) return;
+
+  const loading = document.getElementById('loadingDiv');
+  const sub = document.getElementById('loadingSub');
+  loading.classList.add('show');
+
+  let success = 0, failed = 0;
+
+  // Airtable PATCH in batches of 10
+  for (let i = 0; i < cars.length; i += 10) {
+    const batch = cars.slice(i, i + 10);
+    sub.textContent = `Updating ${i+1}–${Math.min(i+10, cars.length)} / ${cars.length}...`;
+
+    const records = batch.map((rec) => ({
+      id: rec.id,
+      fields: { whatsapp_description: buildWAText(rec.fields) }
+    }));
+
+    try {
+      const resp = await fetch('/api/update-wa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ records })
+      });
+      const d = await resp.json();
+      if (d.records) success += d.records.length;
+      else { failed += batch.length; console.warn('Batch error:', d); }
+    } catch(e) {
+      failed += batch.length;
+      console.warn('Batch failed:', e);
+    }
+
+    // Rate limit — 5 req/sec max
+    await new Promise(r => setTimeout(r, 220));
+  }
+
+  loading.classList.remove('show');
+  alert(`✅ Complete!\n\n✔ Updated: ${success} cars\n✘ Failed: ${failed} cars`);
+}
+
+/* ═══════════════════════════════════════════════════════
+   WHATSAPP CATALOGUE SYNC
+   Triggers meta-feed → Meta Commerce Manager → WhatsApp
+═══════════════════════════════════════════════════════ */
+async function syncCatalogue() {
+  const btn = document.getElementById('catalogueSyncBtn');
+  const loading = document.getElementById('loadingDiv');
+  const loadingText = document.getElementById('loadingText');
+  const sub = document.getElementById('loadingSub');
+
+  const confirmed = confirm(
+    `WhatsApp Catalogue Update करायचे?\n\nMeta Commerce Manager ला नवीन data sync होईल.\nImages, prices, descriptions, videos सगळं update होईल.\n\nConfirm करा?`
+  );
+  if (!confirmed) return;
+
+  btn.disabled = true;
+  loading.classList.add('show');
+  loadingText.textContent = 'WhatsApp Catalogue Sync होत आहे...';
+  sub.textContent = 'Meta feed refresh करत आहे...';
+
+  const t0 = Date.now();
+
+  try {
+    // Step 1: Trigger meta-feed (generates CSV + saves descriptions to Airtable)
+    sub.textContent = 'Airtable मधून data fetch होत आहे...';
+    const feedRes = await fetch('https://tools.rajcarmall.com/api/meta-feed', {
+      cache: 'no-store',
+      headers: { 'Cache-Control': 'no-cache' }
+    });
+
+    if (!feedRes.ok) {
+      const err = await feedRes.text();
+      throw new Error(`Feed error ${feedRes.status}: ${err.slice(0, 100)}`);
+    }
+
+    const cars    = feedRes.headers.get('X-Feed-Cars') || '?';
+    const skipped = feedRes.headers.get('X-Feed-Skipped') || '?';
+    const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
+
+    sub.textContent = `${cars} cars sync झाले! (${elapsed}s)`;
+    await new Promise(r => setTimeout(r, 1000));
+
+    loading.classList.remove('show');
+    alert(
+      `✅ WhatsApp Catalogue Sync Complete!\n\n` +
+      `📲 Cars updated: ${cars}\n` +
+      `⏭ Skipped: ${skipped}\n` +
+      `⏱ Time: ${elapsed}s\n\n` +
+      `Meta Commerce Manager आता नवीन data घेईल.\n` +
+      `Interakt → Sync केल्यावर WhatsApp वर दिसेल.`
+    );
+
+  } catch (err) {
+    loading.classList.remove('show');
+    alert(`❌ Sync failed!\n\nError: ${err.message}\n\nPlease try again.`);
+    console.error('Catalogue sync error:', err);
+  }
+
+  btn.disabled = false;
+}
+
+/* ═══════════════════════════════════════════════════════
+   GENERATE MISSING CAR PDFs
+   Fix: fetch images as blobs → drawImage on canvas
+   (bypasses CORS issue with Airtable image URLs)
+═══════════════════════════════════════════════════════ */
+async function generateMissingCarPDFs() {
+  const loading = document.getElementById('loadingDiv');
+  const sub     = document.getElementById('loadingSub');
+  loading.classList.add('show');
+  sub.textContent = 'Missing car_pdf wali cars fetch ho rahi hain...';
+
+  // ── Step 1: Fetch all missing cars ──────────────────
+  const missingResp = await fetch('/api/missing-cars');
+  const missingData = await missingResp.json();
+  if (!missingResp.ok) throw new Error(`Missing-cars fetch error: ${missingData.error || missingResp.status}`);
+  let missing = missingData.records || [];
+
+  loading.classList.remove('show');
+  if (!missing.length) { alert('✅ Saari cars ka car_pdf already generated hai!'); return; }
+
+  const go = confirm(`${missing.length} cars ka car_pdf missing hai.\nGenerate karu?\n(Har car ~15-20 seconds)`);
+  if (!go) return;
+
+  await ensureLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  loading.classList.add('show');
+  let success = 0, failed = 0;
+
+  // ── Helper: fetch image → blob URL (bypasses CORS) ──
+  async function imgToBlobUrl(url) {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) return null;
+      const blob = await r.blob();
+      return URL.createObjectURL(blob);
+    } catch(e) { return null; }
+  }
+
+  // ── Helper: load blob URL into Image element ─────────
+  function loadImg(src) {
+    return new Promise(resolve => {
+      if (!src) return resolve(null);
+      const img = new Image();
+      img.onload  = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+
+  // ── Helper: draw image cover-fit on canvas ctx ───────
+  function drawCover(ctx, img, x, y, w, h) {
+    if (!img) {
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#64748B';
+      ctx.font = '24px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText('📷 No Image', x + w/2, y + h/2);
+      return;
+    }
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    const scale = Math.max(w/iw, h/ih);
+    const sw = iw*scale, sh = ih*scale;
+    const sx = x + (w - sw)/2, sy = y + (h - sh)/2;
+    ctx.drawImage(img, sx, sy, sw, sh);
+  }
+
+  // ── Helper: wrap text for canvas ─────────────────────
+  function wrapText(ctx, text, x, y, maxW, lineH) {
+    const lines = text.split('\n');
+    let curY = y;
+    for (const line of lines) {
+      if (!line) { curY += lineH * 0.5; continue; }
+      const words = line.split(' ');
+      let cur = '';
+      for (const word of words) {
+        const test = cur ? cur + ' ' + word : word;
+        if (ctx.measureText(test).width > maxW && cur) {
+          ctx.fillText(cur, x, curY); curY += lineH; cur = word;
+        } else cur = test;
+      }
+      if (cur) { ctx.fillText(cur, x, curY); curY += lineH; }
+    }
+    return curY;
+  }
+
+  const PW = 794, PH = 1123; // A4 at 96dpi
+
+  for (let idx = 0; idx < missing.length; idx++) {
+    const rec = missing[idx];
+    const f   = rec.fields;
+    const reg = f['REG_NO'] || `car_${idx}`;
+    const av  = v => Array.isArray(v) ? v[0] : (v||'');
+    sub.textContent = `[${idx+1}/${missing.length}] ${reg} — Processing...`;
+
+    try {
+      const imgArr  = (f['product_caraousel'] || f['single car image'] || []);
+      const imgUrls = imgArr.slice(0, 12).map(a => a.url).filter(Boolean);
+      const waText  = f['whatsapp_description'] || '';
+
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({orientation:'portrait', unit:'mm', format:'a4'});
+
+      // ── PAGE 1: WA Description (pure canvas, no images) ──
+      const c1 = document.createElement('canvas');
+      c1.width = PW; c1.height = PH;
+      const g1 = c1.getContext('2d');
+
+      // White background
+      g1.fillStyle = '#FFFFFF';
+      g1.fillRect(0, 0, PW, PH);
+
+      // Red header
+      const grd = g1.createLinearGradient(0,0,PW,80);
+      grd.addColorStop(0,'#B91C1C'); grd.addColorStop(1,'#DC2626');
+      g1.fillStyle = grd;
+      g1.beginPath();
+      g1.roundRect(24, 24, PW-48, 80, 12);
+      g1.fill();
+
+      g1.fillStyle = '#FFFFFF';
+      g1.font = 'bold 28px Arial';
+      g1.textAlign = 'left';
+      g1.fillText('राज कार मॉल', 44, 62);
+      g1.font = '14px Arial';
+      g1.globalAlpha = 0.8;
+      g1.fillText('Newasa, Ahmednagar · Used Cars', 44, 84);
+      g1.globalAlpha = 1;
+      g1.font = 'bold 16px Arial';
+      g1.textAlign = 'right';
+      g1.fillText('📞 9422472484', PW-44, 60);
+      g1.font = '12px Arial';
+      g1.globalAlpha = 0.8;
+      g1.fillText('व्हॉटसप / कॉल', PW-44, 80);
+      g1.globalAlpha = 1;
+
+      // Car title
+      g1.fillStyle = '#0F172A';
+      g1.textAlign = 'left';
+      g1.font = 'bold 20px Arial';
+      const title = `🚗 ${f['MODEL']||''} ${f['Company_Name']||''} ${av(f['Variant'])} | ${reg}`;
+      g1.fillText(title, 24, 140);
+
+      // WA text box
+      g1.strokeStyle = '#E2E8F0'; g1.lineWidth = 2;
+      g1.fillStyle = '#F8FAFC';
+      g1.beginPath();
+      g1.roundRect(24, 158, PW-48, PH-320, 12);
+      g1.fill(); g1.stroke();
+
+      g1.fillStyle = '#334155';
+      g1.font = '15px Arial';
+      const finalY = wrapText(g1, waText, 44, 188, PW-96, 26);
+
+      // Footer badges
+      const bY = Math.max(finalY + 20, PH - 120);
+      g1.fillStyle = '#F0FDF4'; g1.strokeStyle = '#BBF7D0'; g1.lineWidth = 1.5;
+      g1.beginPath(); g1.roundRect(24, bY, 340, 44, 8); g1.fill(); g1.stroke();
+      g1.fillStyle = '#15803D'; g1.font = 'bold 14px Arial'; g1.textAlign = 'center';
+      g1.fillText('🌐 www.rajcarmall.com', 194, bY+26);
+
+      g1.fillStyle = '#EFF6FF'; g1.strokeStyle = '#BFDBFE';
+      g1.beginPath(); g1.roundRect(PW-364, bY, 340, 44, 8); g1.fill(); g1.stroke();
+      g1.fillStyle = '#1D4ED8';
+      g1.fillText('💬 join.rajcarmall.com', PW-194, bY+26);
+
+      pdf.addImage(c1.toDataURL('image/jpeg',0.92), 'JPEG', 0,0,210,297);
+
+      // ── PAGE 2+: Car Photos (2 per page) ─────────────
+      sub.textContent = `[${idx+1}/${missing.length}] ${reg} — Downloading ${imgUrls.length} images...`;
+
+      // Download all images as blobs first
+      const blobUrls = await Promise.all(imgUrls.map(u => imgToBlobUrl(u)));
+      const imgs     = await Promise.all(blobUrls.map(b => loadImg(b)));
+      // Cleanup blob URLs
+      blobUrls.forEach(b => { if(b) URL.revokeObjectURL(b); });
+
+      for (let i = 0; i < imgs.length; i += 2) {
+        pdf.addPage('a4','portrait');
+        const c2 = document.createElement('canvas');
+        c2.width = PW; c2.height = PH;
+        const g2 = c2.getContext('2d');
+
+        // Dark background
+        g2.fillStyle = '#0F172A';
+        g2.fillRect(0, 0, PW, PH);
+
+        // Header
+        g2.fillStyle = '#FFFFFF';
+        g2.font = 'bold 15px Arial';
+        g2.textAlign = 'center';
+        const slot2 = imgs[i+1] !== undefined;
+        g2.fillText(
+          `🚗 ${reg} — फोटो ${i+1}${slot2?`–${i+2}`:''} / ${imgs.length}`,
+          PW/2, 34
+        );
+
+        const imgH = slot2 ? Math.floor((PH-60)/2) : PH-60;
+        const imgW = PW - 32;
+
+        // Image 1
+        g2.save();
+        g2.beginPath(); g2.roundRect(16, 46, imgW, imgH, 10); g2.clip();
+        drawCover(g2, imgs[i], 16, 46, imgW, imgH);
+        g2.restore();
+
+        // Image 2
+        if (slot2) {
+          const y2 = 46 + imgH + 12;
+          g2.save();
+          g2.beginPath(); g2.roundRect(16, y2, imgW, imgH, 10); g2.clip();
+          drawCover(g2, imgs[i+1], 16, y2, imgW, imgH);
+          g2.restore();
+        }
+
+        pdf.addImage(c2.toDataURL('image/jpeg',0.88), 'JPEG', 0,0,210,297);
+      }
+
+      // ── Upload PDF directly to Airtable ─────────────
+      sub.textContent = `[${idx+1}/${missing.length}] ${reg} — Uploading PDF to Airtable...`;
+      const pdfB64      = pdf.output('datauristring').split(',')[1];
+      const pdfFilename = `${reg}_RajCarMall.pdf`;
+
+      const uploadResp = await fetch('/api/upload-pdf', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ recordId: rec.id, filename: pdfFilename, pdfBase64: pdfB64 })
+      });
+      const uploadData = await uploadResp.json();
+      if (!uploadResp.ok || uploadData.error) {
+        throw new Error(`Airtable upload: ${uploadData.error?.message || JSON.stringify(uploadData).slice(0,100)}`);
+      }
+
+      success++;
+      sub.textContent = `[${idx+1}/${missing.length}] ${reg} ✅`;
+
+    } catch(e) {
+      console.error(`Failed ${reg}:`, e);
+      failed++;
+      sub.textContent = `[${idx+1}/${missing.length}] ${reg} ❌ ${e.message}`;
+    }
+    await new Promise(r => setTimeout(r, 300));
+  }
+
+  loading.classList.remove('show');
+  alert(`📄 Complete!\n\n✔ Generated: ${success}\n✘ Failed: ${failed}`);
+}
+
+</script>
+</body>
+</html>
