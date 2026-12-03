@@ -212,7 +212,7 @@ async function loadData() {
 
     document.getElementById('pdfBtn').disabled = false;
     document.getElementById('xlsBtn').disabled = false;
-    document.getElementById('waBtn').disabled = !SALESMEN.length;
+    document.getElementById('waBtn').disabled = false;
     document.getElementById('carPdfBtn').disabled = false;
     document.getElementById('catalogueSyncBtn').disabled = false;
     document.getElementById('postoriaBtn').disabled = false;
@@ -384,9 +384,9 @@ loadData();
    and PATCHes whatsapp_description field in Airtable
 ═══════════════════════════════════════════════════════ */
 
-// Populated by fetchSalesmen() on each data load — edit the
-// Airtable "salesman contact" table (Name / Notes=phone / Order /
-// show hide) to change who appears, no code change needed.
+// Official contact numbers only (2026-12-03) — fixed list, NOT the Airtable
+// "salesman contact" table, so staff who left never show up on car descriptions.
+const OFFICIAL_CONTACTS = ['9422472484', '9403891075', '9284938438', '7038022525', '9881743234'];
 let SALESMEN = [];
 
 function buildWAText(f) {
@@ -429,8 +429,8 @@ function buildWAText(f) {
   // Format rupees
   const rs = n => n ? `₹${n.toLocaleString('en-IN')}/-` : '—';
 
-  // All salesmen currently marked "show" in Airtable — shown on every car
-  const contactLines = SALESMEN.map(s => `📞 ${s.name} - ${s.phone}`).join('\n');
+  // Fixed official numbers only — shown on every car
+  const contactLines = OFFICIAL_CONTACTS.map(p => `📞 ${p}`).join('\n');
 
   let txt = '';
   txt += `🚗 ${model} ${company} ${variant} | ${fuelMr} | ${colorMr}\n`;
@@ -452,11 +452,6 @@ async function updateWADescriptions() {
     alert('Data load karo pehle (Refresh button dabao)');
     return;
   }
-  if (!SALESMEN.length) {
-    alert('Salesman contacts load nahi hue. Refresh button dabao.');
-    return;
-  }
-
   const confirmed = confirm(
     `${cars.length} IN_STOCK cars ka whatsapp_description Airtable mein update hoga.\n\nConfirm karo?`
   );
